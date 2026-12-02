@@ -221,3 +221,23 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ---- Cache or Burn ----
+# Model weights: download with the commands in models/README.md, never commit.
+*.gguf
+*.safetensors
+*.bin
+*.pt
+models/**
+!models/README.md
+
+# Raw results can be large; keep the folder but not big dumps.
+results/raw/*
+!results/raw/.gitkeep
+!results/raw/*.md
+
+# Downloaded third-party datasets (commit only scripts + derived stats).
+data/
+
+# macOS
+.DS_Store
