@@ -33,3 +33,23 @@ Terms in the order we met them. Each entry gives the term, a short definition, a
 
 **Compute-bound vs. memory-bound:** A task is compute-bound when the math units are the bottleneck (prefill: ~75% of the M2's math capacity in use), and memory-bound when waiting for data from memory is (decode: ~5% of the math capacity in use; it waits on 373 MiB of weights per token over 100 GB/s, a ceiling of about 256 tok/s).
 *Where:* Phase 2 roofline analysis.
+
+## Phase 1
+
+**Token / tokenizer:** Models don't read characters; they read integer ids from a fixed vocabulary of word pieces (151,936 for Qwen3). The tokenizer converts text to ids and back.
+*Where:* `engine/reference.py` (`encode`, `tokenizer.decode`).
+
+**Chat template:** The exact text format a chat model was trained on, with special tokens marking each turn (`<|im_start|>user … <|im_end|>`). Prompts must be wrapped in it, or the model behaves oddly. Qwen3's template also controls thinking mode (`enable_thinking=False`).
+*Where:* `engine/reference.py` (`apply_chat_template`).
+
+**Logits:** The model's raw output: one score per vocabulary token (151,936 numbers) at each position. Higher means more likely next token. Softmax turns them into probabilities.
+*Where:* `prefill_logits` and `step_logits` in `engine/reference.py`.
+
+**Greedy decoding:** Always pick the token with the highest logit (the argmax). It's deterministic, which is what lets us check our engine token-for-token against Hugging Face. Sampling (`do_sample=True`, Qwen's default) picks randomly instead.
+*Where:* `do_sample=False` in `engine/reference.py`.
+
+**Embedding table / tied embeddings:** A `[vocab, hidden]` matrix (151,936 × 1024 for Qwen3-0.6B). The input side looks up one row per token id. The output side (`lm_head`) multiplies the final hidden vector by the whole matrix to get logits. "Tied" means one matrix does both jobs; Qwen3-0.6B's checkpoint stores it twice anyway, which is why the file has 751.6M parameters but the model really has 596M.
+*Where:* `load_weights` in `engine/qwen3.py`.
+
+**GQA (grouped-query attention):** Fewer key/value heads than query heads, with each K/V head shared by a group of query heads. Qwen3-0.6B has 16 Q heads and 8 KV heads (groups of 2). It halves the KV cache compared with one K/V head per query head.
+*Where:* `q_proj [2048, 1024]` vs `k_proj`/`v_proj [1024, 1024]`; `num_key_value_heads` in `engine/qwen3.py`.
